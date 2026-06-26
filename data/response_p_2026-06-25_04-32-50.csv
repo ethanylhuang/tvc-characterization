@@ -1,0 +1,2 @@
+test,axis,kind,step_id,from_us,to_us,t_ms,src_ms,accel_x_deg,accel_y_deg,fused_x_deg,fused_y_deg,along_deg,rise_ms,settle_ms,overshoot_pct,rate_hz
+response,p,metric,1,1605,1681,,,,,,,,,0,0,0

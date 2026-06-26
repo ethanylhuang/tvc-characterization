@@ -1,0 +1,101 @@
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font: 14px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: #1a1a1a;
+  background: #fff;
+}
+main { display: flex; min-height: 100vh; }
+aside {
+  width: 290px;
+  flex: none;
+  padding: 16px;
+  border-right: 1px solid #ddd;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+h1 { margin: 0; font-size: 16px; }
+h2 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  color: #777;
+}
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid #eee;
+}
+.field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.field label { color: #444; }
+input {
+  width: 84px;
+  padding: 4px 6px;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  font: inherit;
+}
+/* Edited but not yet sent — press Enter to commit. */
+input.pending { border-color: #d08400; background: #fff8ec; }
+.out {
+  margin: 8px 0 0;
+  padding: 8px;
+  max-height: 240px;
+  overflow: auto;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  background: #fafafa;
+  font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: pre-wrap;
+}
+button {
+  padding: 7px 10px;
+  border: 1px solid #333;
+  border-radius: 4px;
+  background: #333;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+button.secondary { background: #fff; color: #333; }
+button:disabled { opacity: .4; cursor: default; }
+.row { display: flex; gap: 8px; }
+.row button { flex: 1; }
+.status { font-size: 12px; color: #666; min-height: 16px; }
+.status.error { color: #b00; }
+.readout {
+  display: flex;
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+}
+.readout b { font-weight: 600; }
+.us {
+  color: #999;
+  font-size: 12px;
+  min-width: 64px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.stage {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  touch-action: none;
+  cursor: grab;
+}
+.stage:active { cursor: grabbing; }
+.scene { perspective: 1100px; }
+.view, .model { transform-style: preserve-3d; }
+.model { position: relative; }
+.seg, .cap { position: absolute; top: 50%; left: 50%; }
+.cap { border-radius: 50%; border: 1px solid #888; }
