@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { TESTS } from "../lib/characterize.js";
-import { toCSV, saveCSV } from "../lib/csv.js";
+import { toCSV, saveCSV, timestamp } from "../lib/csv.js";
 
 const KEYS = Object.keys(TESTS);
 const axisName = (a) => (a === "p" ? "pitch" : "yaw");
@@ -14,13 +14,14 @@ export function Characterize({ connected }) {
   const [saved, setSaved] = useState("");
   const abortRef = useRef(false);
 
-  // Run one test on one axis and save its CSV.
-  const runOne = async (key, ax, append) => {
+  // Run one test on one axis and save its CSV. `subdir` (optional) nests the CSV
+  // under a dated run folder — used by the full-suite runs.
+  const runOne = async (key, ax, append, subdir) => {
     append(`=== ${TESTS[key].label} — ${axisName(ax)} ===`);
     const out = await TESTS[key].run({ axis: ax }, { onLog: append, shouldAbort: () => abortRef.current });
     if (out && out.rows.length) {
       try {
-        const { path } = await saveCSV(out.name, toCSV(out.columns, out.rows));
+        const { path } = await saveCSV(out.name, toCSV(out.columns, out.rows), subdir);
         append(`Saved ${out.rows.length} rows to ${path}`);
         setSaved(path);
       } catch (error) {
@@ -29,13 +30,16 @@ export function Characterize({ connected }) {
     }
   };
 
-  // Run every test across the given axes, in order.
+  // Run every test across the given axes, in order. The whole suite saves into one
+  // dated folder (data/<timestamp>/) so each full run stays organized on disk.
   const runMany = (axes) => async (append) => {
+    const runDir = timestamp();
     append(`Running all ${KEYS.length} tests for ${axes.map(axisName).join(" + ")} — this takes several minutes.`);
+    append(`Saving this run to data/${runDir}/`);
     for (const ax of axes) {
       for (const key of KEYS) {
         if (abortRef.current) { append("Aborted."); return; }
-        await runOne(key, ax, append);
+        await runOne(key, ax, append, runDir);
       }
     }
     append("\nAll tests complete.");

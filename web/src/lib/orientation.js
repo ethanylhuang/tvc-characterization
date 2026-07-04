@@ -12,7 +12,7 @@ const tsPattern = /(?:^|\s)ms\s+(\d+)\b/i;
 const fused = { x: 0, y: 0, z: 0 };
 const accel = { x: 0, y: 0 };
 const zero = { x: 0, y: 0, z: 0 };
-let mode = "dynamic"; // "dynamic" | "static"
+let mode = "static"; // "dynamic" | "static" — default to the drift-free accel estimate
 let lastSrcMs = null;  // most recent firmware timestamp (ms), if the stream carries one
 let lastSampleMs = -Infinity; // local clock (perf.now) of the last accel line parsed
 
@@ -36,6 +36,25 @@ function emitSample() {
   if (!sampleListeners.size) return;
   const s = { srcMs: lastSrcMs, accel: { x: accel.x, y: accel.y }, fused: { x: fused.x, y: fused.y, z: fused.z } };
   sampleListeners.forEach((fn) => fn(s));
+}
+
+// Direct sample injection for the radio link: telemetry packets arrive already
+// parsed (no "angle deg" text lines), so the ground station pushes them here.
+// Radio telemetry only carries the fused angle; it stands in for the accel tilt
+// too, which keeps the display/settle machinery alive at the radio's low rate.
+export function ingestSample({ srcMs, fused: f, accel: a }) {
+  if (f) {
+    fused.x = f.x;
+    fused.y = f.y;
+    if (f.z != null) fused.z = f.z;
+  }
+  if (a) {
+    accel.x = a.x;
+    accel.y = a.y;
+  }
+  if (srcMs != null) lastSrcMs = srcMs;
+  lastSampleMs = performance.now();
+  emitSample();
 }
 
 export function processLine(line) {

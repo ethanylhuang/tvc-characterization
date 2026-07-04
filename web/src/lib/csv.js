@@ -16,12 +16,13 @@ export function toCSV(columns, rows) {
   return `${head}\n${body}\n`;
 }
 
-// POST the CSV to the dev/preview server, which writes it under data/.
-export async function saveCSV(name, content) {
+// POST the CSV to the dev/preview server, which writes it under data/ (or under
+// data/<subdir>/ when a run folder is given, e.g. a full-suite run).
+export async function saveCSV(name, content, subdir) {
   const res = await fetch("/api/save", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name, content }),
+    body: JSON.stringify({ name, content, ...(subdir ? { subdir } : {}) }),
   });
   if (!res.ok) throw new Error(`save failed (${res.status})`);
   return res.json(); // { ok, path }

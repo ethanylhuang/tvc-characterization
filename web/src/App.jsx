@@ -7,9 +7,8 @@ import { ServoPanel } from "./components/ServoPanel.jsx";
 import { ImuPanel } from "./components/ImuPanel.jsx";
 import { Characterize } from "./components/Characterize.jsx";
 import { Stage } from "./components/Stage.jsx";
-import * as serial from "./lib/serial.js";
+import * as link from "./lib/link.js";
 import * as orientation from "./lib/orientation.js";
-import * as tables from "./lib/tables.js";
 
 export default function App() {
   const conn = useSerial();
@@ -25,13 +24,10 @@ export default function App() {
 
   useOrientationDisplay({ viewRef, modelRef, viewRotRef, readRefs });
 
-  // Feed serial lines into the orientation store and load any saved tables and
-  // calibration (IMU zero + servo trim). All independent best-effort fetches.
+  // Feed link lines into the orientation store. (Saved tables, trim, and the
+  // IMU zero all load session-wide in main.jsx.)
   useEffect(() => {
-    const off = serial.on("line", (line) => orientation.processLine(line));
-    tables.loadTables();
-    tables.loadTrim();
-    orientation.loadZero();
+    const off = link.on("line", (line) => orientation.processLine(line));
     return off;
   }, []);
 

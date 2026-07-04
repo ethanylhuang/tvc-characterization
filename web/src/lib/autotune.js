@@ -8,8 +8,7 @@
 // plane), anchors 0 deg at the center command, and orients the sign to match the
 // table convention. The result is applied and saved automatically.
 
-import { send } from "./serial.js";
-import { zeroNow, getZero, setZero } from "./orientation.js";
+import { send, getTransport } from "./link.js";
 import { setTable } from "./tables.js";
 import { SETTLE, meanAngle, buildSweep, measure, projectPrincipal } from "./measure.js";
 
@@ -24,8 +23,8 @@ const TIMING = {
 // records a flat, saturated tail (many µs mapping to the same angle), which makes
 // the gimbal-command inverse lookup degenerate. centerUs is the measured 0° trim.
 export const PRESETS = {
-  y: { code: "y", label: "yaw", centerUs: 1640, minUs: 1300, maxUs: 1800, stepUs: 20 },
-  p: { code: "p", label: "pitch", centerUs: 1605, minUs: 1300, maxUs: 1860, stepUs: 25 },
+  y: { code: "y", label: "yaw", centerUs: 1640, minUs: 1350, maxUs: 1750, stepUs: 20 },
+  p: { code: "p", label: "pitch", centerUs: 1605, minUs: 1200, maxUs: 2400, stepUs: 25 },
 };
 
 async function sweepOnce(list, o, samplesByUs, log, shouldAbort) {
@@ -98,11 +97,12 @@ function formatLiteral(name, table) {
 // Run a sweep for the given preset. `onLog(line)` streams progress; `shouldAbort()`
 // is polled to stop early. Applies + persists the resulting table on success.
 export async function run(preset, { onLog = () => {}, shouldAbort = () => false } = {}) {
+  if (getTransport() === "radio") {
+    onLog("Auto-tune needs the USB link — the radio stream is too slow for measurement capture.");
+    return;
+  }
   const o = { ...TIMING, ...preset };
   const samplesByUs = new Map();
-  // The sweep re-zeros the live display for measurement framing; snapshot the
-  // user's working zero and restore it afterward so a run doesn't clobber it.
-  const z0 = getZero();
   try {
     const up = buildSweep(o);
     const down = [...up].reverse();
@@ -111,12 +111,11 @@ export async function run(preset, { onLog = () => {}, shouldAbort = () => false 
       `${o.bidirectional ? ", up+down" : ""} (~${Math.ceil(points * 1.3)} s).`);
     onLog("Reading the accelerometer (static). Keep the rig still and free to move…");
 
-    // Center, let it settle, then zero the IMU so the readouts track deflection
-    // from center during the sweep.
+    // Center and let it settle before sweeping. The live display stays referenced
+    // to the saved IMU zero (true level) the whole time — no temporary re-zero.
     send(`${o.code} ${o.centerUs}`);
-    onLog(`Centering (${o.centerUs} µs) and zeroing…`);
+    onLog(`Centering (${o.centerUs} µs)…`);
     await measure(o, shouldAbort);
-    zeroNow();
     if (shouldAbort()) {
       onLog("Aborted.");
       return;
@@ -158,6 +157,5 @@ export async function run(preset, { onLog = () => {}, shouldAbort = () => false 
     onLog("\nApplied and saved — persists across reloads.");
   } finally {
     send(`${o.code} ${o.centerUs}`); // always re-center
-    setZero(z0); // restore the user's working zero (the sweep changed it)
   }
 }

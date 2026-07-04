@@ -3,7 +3,7 @@ import { NumberField } from "./NumberField.jsx";
 import { AutoTune } from "./AutoTune.jsx";
 import { AutoTrim } from "./AutoTrim.jsx";
 import { useTrim } from "../hooks/useTrim.js";
-import * as serial from "../lib/serial.js";
+import * as link from "../lib/link.js";
 import * as tables from "../lib/tables.js";
 
 const AXES = [
@@ -23,7 +23,7 @@ export function ServoPanel({ connected, ranges }) {
   const sendAngle = (code, degVal, trimVal) => {
     const us = tables.commandUs(code, degVal, trimVal);
     setUsLabel((prev) => ({ ...prev, [code]: `${us} µs` }));
-    serial.send(`${code} ${us}`);
+    link.sendCmd(`${code} ${us}`); // acked+retried over radio, raw over USB
   };
 
   // Refresh the µs labels on mount and whenever the tables or trim change
@@ -56,7 +56,7 @@ export function ServoPanel({ connected, ranges }) {
     const us = tables.rawUs(value);
     setCmd((prev) => ({ ...prev, [code]: String(us) }));
     setUsLabel((prev) => ({ ...prev, [code]: `${us} µs` }));
-    serial.send(`${code} ${us}`);
+    link.sendCmd(`${code} ${us}`);
   };
 
   const centerBoth = () => {

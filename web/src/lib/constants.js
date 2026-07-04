@@ -1,10 +1,51 @@
 // Shared constants, utilities, and the built-in (fallback) lookup tables.
 
 export const BAUD = 115200;
-export const MIN_PULSE_US = 555;
+export const MIN_PULSE_US = 500; // absolute pulse floor (pitch travels to 500µs); must match firmware
 export const MAX_PULSE_US = 2600;
 
 export const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+
+// RYLR998 radio link settings — MUST match src/config.h on the firmware side.
+// Both modules (laptop + rig) are configured from these on every connect/boot.
+export const RADIO = {
+  baud: 115200,          // module factory default UART rate
+  groundAddress: 1,      // the module plugged into the laptop
+  rigAddress: 2,         // the module wired to the Teensy
+  networkId: 6,          // 3-15 valid (18 = factory default; preamble must be 12 off-18)
+  bandHz: 915000000,     // US ISM; 868500000 for EU
+  parameter: "7,9,1,12", // SF7, BW 500 kHz, CR 4/5, preamble 12 — ~32-43 ms on air
+  powerDbm: 22,
+  maxPayload: 240,       // AT+SEND hard limit
+};
+
+// Static-fire defaults. Times in seconds, amplitudes in gimbal degrees; the
+// user's plan edits are persisted to data/staticfire.json. The t=0 steps are
+// the "hold center" — they absorb the thrust spike right at ignition.
+export const FIRE_DEFAULTS = {
+  // Fire 1 — shakedown + primary steps (X = pitch axis, Y = yaw axis).
+  1: (A = 4) => [
+    { t: 0.0, axis: "p", deg: 0 },
+    { t: 0.0, axis: "y", deg: 0 },
+    { t: 1.0, axis: "p", deg: A },
+    { t: 1.8, axis: "p", deg: 0 },
+    { t: 2.2, axis: "y", deg: A },
+    { t: 3.0, axis: "y", deg: 0 },
+  ],
+  // Fire 2 — refined steps + repeatability (the repeat is deliberately last).
+  2: (A = 4) => [
+    { t: 0.0, axis: "p", deg: 0 },
+    { t: 0.0, axis: "y", deg: 0 },
+    { t: 0.9, axis: "p", deg: A },
+    { t: 1.5, axis: "p", deg: 0 },
+    { t: 1.8, axis: "y", deg: A },
+    { t: 2.4, axis: "y", deg: 0 },
+    { t: 2.7, axis: "p", deg: A },
+    { t: 3.3, axis: "p", deg: 0 },
+  ],
+};
+
+export const SF_STATES = ["IDLE", "BIAS", "ARMED", "FIRING", "TAIL"];
 
 // Built-in lookup tables: commanded microseconds -> gimbal deflection (deg).
 // Defaults only; server-saved tables (data/tables.json) override them at load.

@@ -2,7 +2,7 @@
 """Analyze the most recent TVC characterization run (both axes) and emit charts
 + a metrics dump. Robustly recomputes response/slew metrics from the raw
 time-series (the in-firmware-era metrics are noise-corrupted)."""
-import glob, json, os
+import glob, json, os, sys
 import numpy as np
 import pandas as pd
 import matplotlib
@@ -11,9 +11,25 @@ import matplotlib.pyplot as plt
 from scipy.signal import savgol_filter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DATA = os.path.join(HERE, "..", "data")
-CH = os.path.join(HERE, "charts")
+
+def resolve_data_dir():
+    """Which run's CSVs to read, in priority order:
+      1. $TVC_DATA — an explicit run directory (used by the comparison tooling).
+      2. the most recent dated run folder data/<YYYY-MM-DD_HH-MM-SS>/, once the
+         suite organizes each full run into its own folder.
+      3. the flat data/ directory (legacy layout)."""
+    env = os.environ.get("TVC_DATA")
+    if env:
+        return os.path.abspath(env)
+    base = os.path.abspath(os.path.join(HERE, "..", "data"))
+    runs = [d for d in glob.glob(os.path.join(base, "*"))
+            if os.path.isdir(d) and glob.glob(os.path.join(d, "*.csv"))]
+    return max(runs, key=os.path.getmtime) if runs else base
+
+DATA = resolve_data_dir()
+CH = os.environ.get("TVC_CHARTS") or os.path.join(HERE, "charts")
 os.makedirs(CH, exist_ok=True)
+print(f"[analyze] data={DATA}\n[analyze] charts={CH}", file=sys.stderr)
 
 plt.rcParams.update({"figure.dpi": 130, "font.size": 9, "axes.grid": True,
                      "grid.alpha": 0.3, "figure.autolayout": True})

@@ -4,8 +4,8 @@
 // for CSV export. Reuses the autotune measurement primitives in measure.js.
 
 import { clamp } from "./constants.js";
-import { send } from "./serial.js";
-import { zeroNow, wrapDeg } from "./orientation.js";
+import { send, getTransport } from "./link.js";
+import { zeroNow, getZero, setZero, wrapDeg } from "./orientation.js";
 import { PRESETS } from "./autotune.js";
 import { timestamp } from "./csv.js";
 import {
@@ -303,11 +303,32 @@ async function coupling({ axis }, { onLog = () => {}, shouldAbort = () => false 
   }
 }
 
+// Every test centers and zeroNow()s the display for measurement framing. Wrap them
+// so the user's saved/working display zero is restored when the test ends (success,
+// abort, or error). The PERSISTED zero is never at risk here — only saveZero() writes
+// calibration.json, and no characterization test calls it.
+function preserveZero(run) {
+  return async (params, opts) => {
+    // These tests live on the 20-100 Hz sample stream; over LoRa telemetry is
+    // ~5-10 Hz and command latency ~100 ms, so results would be garbage.
+    if (getTransport() === "radio") {
+      opts?.onLog?.("Characterization needs the USB link — the radio stream is too slow for measurement capture.");
+      return null;
+    }
+    const z0 = getZero();
+    try {
+      return await run(params, opts);
+    } finally {
+      setZero(z0);
+    }
+  };
+}
+
 export const TESTS = {
-  repeatability: { label: "Repeatability", run: repeatability },
-  hysteresis: { label: "Hysteresis", run: hysteresis },
-  response: { label: "Response time", run: response },
-  deadband: { label: "Deadband", run: deadband },
-  slew: { label: "Max slew", run: slew },
-  coupling: { label: "Cross-axis", run: coupling },
+  repeatability: { label: "Repeatability", run: preserveZero(repeatability) },
+  hysteresis: { label: "Hysteresis", run: preserveZero(hysteresis) },
+  response: { label: "Response time", run: preserveZero(response) },
+  deadband: { label: "Deadband", run: preserveZero(deadband) },
+  slew: { label: "Max slew", run: preserveZero(slew) },
+  coupling: { label: "Cross-axis", run: preserveZero(coupling) },
 };

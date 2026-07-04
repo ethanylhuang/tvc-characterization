@@ -5,7 +5,74 @@ body {
   color: #1a1a1a;
   background: #fff;
 }
-main { display: flex; min-height: 100vh; }
+#root { min-height: 100vh; display: flex; flex-direction: column; }
+.topnav {
+  flex: none;
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  height: 40px;
+  padding: 0 12px;
+  border-bottom: 1px solid #ddd;
+}
+.topnav a {
+  padding: 5px 10px;
+  border-radius: 4px;
+  text-decoration: none;
+  color: #555;
+  font-size: 13px;
+}
+.topnav a.active { background: #333; color: #fff; }
+main { display: flex; flex: 1; min-height: 0; }
+
+/* ---- Data analysis page ---- */
+.analysis {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.analysis-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.run-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.run-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 4px 3px 10px;
+  border: 1px solid #ccc;
+  border-radius: 14px;
+  font-size: 12px;
+  background: #fafafa;
+}
+.run-chip .x {
+  padding: 0 5px;
+  border: none;
+  border-radius: 50%;
+  background: #eee;
+  color: #555;
+  line-height: 1.4;
+}
+.empty { color: #888; max-width: 60ch; }
+.test-section { display: flex; flex-direction: column; gap: 4px; }
+.charts-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+  gap: 12px;
+}
+.chart {
+  width: 100%;
+  height: 320px;
+  border: 1px solid #eee;
+  border-radius: 6px;
+}
 aside {
   width: 290px;
   flex: none;
@@ -85,6 +152,94 @@ button:disabled { opacity: .4; cursor: default; }
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+/* ---- Ground station page ---- */
+.ground {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 16px;
+  padding: 16px;
+  overflow: auto;
+}
+.ground-left {
+  width: 400px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.ground-right {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.state-banner {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-radius: 6px;
+  color: #fff;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: .06em;
+}
+.state-banner .trel { font-size: 16px; font-variant-numeric: tabular-nums; }
+.pulse { animation: pulse 1s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .45; } }
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 8px;
+}
+.tile {
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  padding: 7px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.tile .k { font-size: 10px; text-transform: uppercase; letter-spacing: .04em; color: #888; }
+.tile .v { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tile .sub { font-size: 10.5px; color: #999; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile.good .v { color: #0a7d38; }
+.tile.warn .v { color: #c07800; }
+.tile.bad .v { color: #b00020; }
+.steps { border-collapse: collapse; width: 100%; font-size: 13px; }
+.steps th { text-align: left; font-size: 10.5px; color: #888; font-weight: 500; padding: 2px 4px; }
+.steps td { padding: 2px 4px; }
+.steps input { width: 58px; padding: 3px 5px; }
+.steps select { padding: 3px 4px; font: inherit; border: 1px solid #ccc; border-radius: 4px; }
+.steps .us { color: #999; font-size: 12px; font-variant-numeric: tabular-nums; }
+.steps .x {
+  padding: 0 7px;
+  border: none;
+  background: #eee;
+  color: #555;
+  border-radius: 50%;
+  line-height: 1.5;
+}
+.btn-arm { background: #c07800; border-color: #c07800; }
+.btn-fire { background: #b00020; border-color: #b00020; }
+.btn-abort { background: #b00020; border-color: #b00020; font-weight: 700; }
+.strip { border: 1px solid #eee; border-radius: 6px; padding: 6px 8px 2px; background: #fff; }
+.strip-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #555;
+  padding: 0 2px 4px;
+}
+.strip-legend { display: flex; gap: 12px; font-variant-numeric: tabular-nums; }
+.strip canvas { display: block; width: 100%; }
+.events-out { max-height: none; flex: 1; }
+h2 .evt-save { float: right; font-size: 11px; padding: 3px 8px; text-transform: none; letter-spacing: 0; }
+details summary { cursor: pointer; }
+
 .stage {
   flex: 1;
   display: grid;

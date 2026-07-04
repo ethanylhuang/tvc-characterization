@@ -8,6 +8,7 @@ import path from "node:path";
 const DATA_DIR = path.resolve(import.meta.dirname, "../../data");
 const DATA_FILE = path.join(DATA_DIR, "tables.json");
 const CAL_FILE = path.join(DATA_DIR, "calibration.json");
+const SF_FILE = path.join(DATA_DIR, "staticfire.json");
 
 // Pulse-width bounds, mirrored from web/src/lib/constants.js, for server-side
 // defense-in-depth when persisting trim.
@@ -80,18 +81,49 @@ function saveFile(req, res) {
   });
   req.on("end", () => {
     try {
-      const { name, content } = JSON.parse(body || "{}");
+      const { name, content, subdir } = JSON.parse(body || "{}");
       if (typeof name !== "string" || typeof content !== "string") {
         throw new Error("expected { name, content }");
       }
       const safe = path.basename(name).replace(/[^A-Za-z0-9._-]/g, "_");
       if (!/\.csv$/.test(safe)) throw new Error("name must end in .csv");
-      const file = path.join(DATA_DIR, safe);
+      // Optional dated run folder (a full-suite run): sanitize it the same way as
+      // the filename so it can't escape data/, then nest the CSV under it.
+      const safeSub = subdir ? path.basename(String(subdir)).replace(/[^A-Za-z0-9._-]/g, "_") : "";
+      const dir = safeSub ? path.join(DATA_DIR, safeSub) : DATA_DIR;
+      const file = path.join(dir, safe);
       if (!path.resolve(file).startsWith(DATA_DIR)) throw new Error("invalid path");
-      fs.mkdirSync(DATA_DIR, { recursive: true });
+      fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(file, content);
+      const rel = safeSub ? `data/${safeSub}/${safe}` : `data/${safe}`;
       res.setHeader("Content-Type", "application/json");
-      res.end(JSON.stringify({ ok: true, path: `data/${safe}` }));
+      res.end(JSON.stringify({ ok: true, path: rel }));
+    } catch (error) {
+      res.statusCode = 400;
+      res.setHeader("Content-Type", "application/json");
+      res.end(JSON.stringify({ ok: false, error: error.message }));
+    }
+  });
+}
+
+// Persist the static-fire plans/settings (an opaque JSON blob owned by the
+// ground station page — same best-effort pattern as tables/calibration).
+function saveStaticfire(req, res) {
+  let body = "";
+  req.on("data", (chunk) => {
+    body += chunk;
+    if (body.length > 100000) req.destroy();
+  });
+  req.on("end", () => {
+    try {
+      const state = JSON.parse(body || "{}");
+      if (!state || typeof state !== "object" || Array.isArray(state)) {
+        throw new Error("expected a JSON object");
+      }
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+      fs.writeFileSync(SF_FILE, JSON.stringify(state, null, 2));
+      res.setHeader("Content-Type", "application/json");
+      res.end(JSON.stringify({ ok: true }));
     } catch (error) {
       res.statusCode = 400;
       res.setHeader("Content-Type", "application/json");
@@ -103,6 +135,19 @@ function saveFile(req, res) {
 function middleware(req, res, next) {
   if (req.url.startsWith("/api/save") && req.method === "POST") {
     return saveFile(req, res);
+  }
+  if (req.url.startsWith("/api/staticfire")) {
+    if (req.method === "GET") {
+      res.setHeader("Content-Type", "application/json");
+      try {
+        res.end(fs.readFileSync(SF_FILE, "utf8"));
+      } catch {
+        res.end("{}");
+      }
+      return;
+    }
+    if (req.method === "POST") return saveStaticfire(req, res);
+    return next();
   }
   if (req.url.startsWith("/api/calibration")) {
     if (req.method === "GET") {

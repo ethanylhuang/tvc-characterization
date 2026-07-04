@@ -17,7 +17,7 @@
 // the measurement standard error falls below the per-axis tolerance; the limiting
 // factor is sensor noise, which is logged (SE) so a noisy rig is obvious.
 
-import { send } from "./serial.js";
+import { send, getTransport } from "./link.js";
 import { getAccel, getZero, wrapDeg, msSinceSample } from "./orientation.js";
 import { getTrim, setTrim } from "./tables.js";
 import { MIN_PULSE_US, MAX_PULSE_US, clamp } from "./constants.js";
@@ -36,19 +36,23 @@ const CFG = {
   stableDeg: 0.2,
   stableCount: 4,
   averageSamples: 64,    // ↑ from 8 — SE ≈ sampleσ / 8; this is what buys sub-0.05°
-  probeUs: 60,           // gain-probe size. Larger = cleaner gain + keeps the probe
-                         // response well above noise so it never looks like "no data".
+  probeUs: 60,           // initial gain-probe size; escalates up to maxProbeUs if the
+                         // response is weak (low-gain axis), so it adapts to the rig.
+  maxProbeUs: 200,       // escalation cap (stays within maxTravelUs and the pulse range)
   tolPerAxisDeg: 0.05,   // converged once BOTH |ex| and |ey| are under this
   maxIter: 12,           // a tighter tolerance needs more refinement steps
   maxStepUs: 120,        // cap on a single step's magnitude (direction preserved)
   maxTravelUs: 250,      // cap on total trim drift from the starting trim (~±10°)
   backtrackMax: 3,       // step halvings before a step is declared a failure
-  minResponseDeg: 0.2,   // a probe must move the IMU at least this much (else retry)
+  // A probe response must clear the larger of an absolute floor and a multiple of the
+  // measurement SE — so when the reading is quiet (low SE), small but clean responses
+  // count, instead of a fixed threshold that rejects a real low-gain axis.
+  minResponseFloorDeg: 0.05,
+  responseSnr: 6,
   minCond: 0.1,          // |sin(angle between the gain columns)| floor (separability)
   maxInitialDeg: 45,     // baseline beyond this = orientation mismatch, not a trim job
   streamStaleMs: 250,    // a fresh accel sample must have arrived within this window
   streamWaitMs: 4000,    // how long to wait for the stream to (re)appear
-  probeRetries: 2,       // re-probe this many times before declaring "no response"
 };
 
 // Worst-axis error — the quantity we actually bound (each axis below tolPerAxisDeg).
@@ -58,6 +62,10 @@ const sub = (a, b) => ({ x: a.x - b.x, y: a.y - b.y });
 // Run the closed loop. `onLog(line)` streams progress; `shouldAbort()` stops early.
 // On success: persists trim. On failure/abort: reverts trim, persists nothing.
 export async function run({ onLog = () => {}, shouldAbort = () => false } = {}) {
+  if (getTransport() === "radio") {
+    onLog("Autotrim needs the USB link — the radio stream is too slow for measurement capture.");
+    return;
+  }
   const o = CFG;
   const tp0 = getTrim("p");
   const ty0 = getTrim("y");
@@ -90,39 +98,51 @@ export async function run({ onLog = () => {}, shouldAbort = () => false } = {}) 
     return !shouldAbort();
   };
 
-  // Probe one axis by +probeUs and return the IMU error delta. Retries transient
-  // glitches / stream gaps so a momentary hiccup doesn't abort the whole run.
-  const probeDelta = async (cmd, baseUs, e0) => {
-    for (let attempt = 0; attempt <= o.probeRetries; attempt++) {
+  // Probe one axis and return the local gain (gradient, deg per +µs), or null. The
+  // probe grows from probeUs up to maxProbeUs until the response clears minResp, so a
+  // low-gain axis still yields a clean estimate. Flips direction if + would overflow
+  // the pulse range; waits out transient stream gaps.
+  const probeGradient = async (cmd, baseUs, e0, minResp) => {
+    let probe = o.probeUs;
+    while (true) {
       if (shouldAbort()) return null;
       if (!streamFresh()) {
         onLog("  waiting for IMU stream…");
         if (!(await waitForStream())) return null;
       }
-      send(`${cmd} ${Math.round(baseUs + o.probeUs)}`);
+      let signed = probe;
+      if (baseUs + signed > MAX_PULSE_US) signed = -probe; // flip if + would overflow
+      if (baseUs + signed < MIN_PULSE_US) { onLog("  ✗ probe can't fit within the pulse range."); return null; }
+      send(`${cmd} ${Math.round(baseUs + signed)}`);
       const ep = await measureErr();
       send(`${cmd} ${Math.round(baseUs)}`);
       const d = sub(ep, e0);
-      if (Math.hypot(d.x, d.y) >= o.minResponseDeg) return d;
-      onLog(`  weak ${cmd}-probe response (${Math.hypot(d.x, d.y).toFixed(2)}°), retrying…`);
+      const resp = Math.hypot(d.x, d.y);
+      if (resp >= minResp) return { x: d.x / signed, y: d.y / signed }; // deg per +µs
+      if (probe >= o.maxProbeUs) {
+        onLog(`  ✗ ${cmd} barely responds even at ${probe}µs (${resp.toFixed(2)}°) — servo at a travel stop or rig held.`);
+        return null;
+      }
+      const next = Math.min(probe * 2, o.maxProbeUs);
+      onLog(`  weak ${cmd}-probe (${resp.toFixed(2)}° at ${signed > 0 ? "+" : ""}${signed}µs); escalating to ${next}µs…`);
+      probe = next;
     }
-    return null;
   };
 
-  // Probe each axis and return J^-1 (deg→µs), or null with a logged reason.
+  // Probe each axis and return J^-1 (deg→µs), or null with a logged reason. The
+  // response threshold scales with the current measurement noise.
   const estimateGain = async (e0) => {
-    const dP = await probeDelta("p", tp, e0);
-    if (!dP) { onLog("  ✗ no pitch-probe response — servo at a travel stop, rig held, or stream stalled."); return null; }
+    const se = e0.noise / Math.sqrt(o.averageSamples);
+    const minResp = Math.max(o.minResponseFloorDeg, o.responseSnr * se);
+    const c0 = await probeGradient("p", tp, e0, minResp); // pitch gain (deg/µs)
+    if (!c0) return null;
     if (shouldAbort()) return null;
-    const dY = await probeDelta("y", ty, e0);
-    if (!dY) { onLog("  ✗ no yaw-probe response — servo at a travel stop, rig held, or stream stalled."); return null; }
+    const c1 = await probeGradient("y", ty, e0, minResp); // yaw gain (deg/µs)
+    if (!c1) return null;
 
-    onLog(`  probe Δpitch→(${dP.x.toFixed(2)}, ${dP.y.toFixed(2)})  Δyaw→(${dY.x.toFixed(2)}, ${dY.y.toFixed(2)}) deg`);
-    const c0 = { x: dP.x / o.probeUs, y: dP.y / o.probeUs };
-    const c1 = { x: dY.x / o.probeUs, y: dY.y / o.probeUs };
     const det = c0.x * c1.y - c1.x * c0.y;
     const cond = Math.abs(det) / ((Math.hypot(c0.x, c0.y) * Math.hypot(c1.x, c1.y)) || 1);
-    onLog(`  gain pitch≈${Math.hypot(c0.x, c0.y).toFixed(3)}  yaw≈${Math.hypot(c1.x, c1.y).toFixed(3)} deg/µs, separability=${cond.toFixed(2)}`);
+    onLog(`  gain pitch (${c0.x.toFixed(4)}, ${c0.y.toFixed(4)})  yaw (${c1.x.toFixed(4)}, ${c1.y.toFixed(4)}) deg/µs, separability=${cond.toFixed(2)}`);
     if (cond < o.minCond) { onLog("  ✗ both trims move the IMU the same way — axes indistinguishable."); return null; }
     return [
       [c1.y / det, -c1.x / det],
