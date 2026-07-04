@@ -1,0 +1,9 @@
+{
+  "settings": {
+    "bias_ms": 8000,
+    "tail_ms": 10000,
+    "trig_mg": 350,
+    "trig_n": 3,
+    "trig_mode": 1
+  }
+}
